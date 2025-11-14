@@ -1,0 +1,538 @@
+SET 1 — Machine Learning Lab (Breast Cancer dataset)
+
+Notes: I use pandas, sklearn and numpy. Download the Breast Cancer dataset CSV from UCI/ML repository and save as breast-cancer.data.csv (or use sklearn's breast cancer). Change FILE_PATH as needed.
+
+# set1_problem1.py
+import pandas as pd
+import numpy as np
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler, MinMaxScaler
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.metrics import confusion_matrix, accuracy_score, classification_report
+
+FILE_PATH = 'breast-cancer.data.csv'  # update path
+
+# Read (assumes CSV with header; if not, set names appropriately)
+df = pd.read_csv(FILE_PATH)
+print("Total observations:", df.shape[0])
+print("Features:", list(df.columns))
+
+# b) Remove attribute 'Inv-nodes' (if present)
+if 'Inv-nodes' in df.columns:
+    df = df.drop(columns=['Inv-nodes'])
+
+# c) Replace nulls with mean, then standardize and normalize
+df = df.copy()
+for col in df.columns:
+    if df[col].isnull().any():
+        df[col].fillna(df[col].mean(), inplace=True)
+
+# Separate features and label; assume last column is target
+X = df.iloc[:, :-1].apply(pd.to_numeric, errors='coerce')  # convert if needed
+y = df.iloc[:, -1]
+
+# Fill any remaining NaNs (after numeric conversion)
+X = X.fillna(X.mean())
+
+# Standardize (z-score) then normalize (0-1)
+scaler_std = StandardScaler()
+X_std = pd.DataFrame(scaler_std.fit_transform(X), columns=X.columns)
+scaler_min = MinMaxScaler()
+X_norm = pd.DataFrame(scaler_min.fit_transform(X_std), columns=X.columns)
+
+# d) Convert age and tumor size ranges to codes (example: if columns exist)
+def range_to_code(s):
+    # generic mapping example
+    if pd.isnull(s): return np.nan
+    # expect forms like '20-29' or category; user adapt as needed
+    if isinstance(s, str) and '-' in s:
+        low = int(s.split('-')[0])
+        return low//10  # code by decade
+    return s
+
+for c in ['age', 'tumor-size', 'Age', 'tumor_size']:
+    if c in X_norm.columns:
+        X_norm[c] = X_norm[c].apply(range_to_code).fillna(X_norm[c])
+
+# e/f) Train/test split - random 80/20
+X_train, X_test, y_train, y_test = train_test_split(X_norm, y, test_size=0.2, random_state=42, stratify=y)
+
+# g) Decision Tree (example)
+clf = DecisionTreeClassifier(random_state=42)
+clf.fit(X_train, y_train)
+
+# h) Confusion matrix and accuracy
+y_pred = clf.predict(X_test)
+print("Confusion Matrix:\n", confusion_matrix(y_test, y_pred))
+print("Accuracy:", accuracy_score(y_test, y_pred))
+print(classification_report(y_test, y_pred))
+
+SET 1 — Problem 2 (2D points dashed line plot)
+# set1_problem2_plot.py
+import matplotlib.pyplot as plt
+
+# example points
+pts = [(1,2),(3,5),(6,1),(8,7),(10,4)]
+xs = [p[0] for p in pts]
+ys = [p[1] for p in pts]
+
+plt.figure()
+plt.plot(xs, ys, linestyle='--', marker='+', color='red', markersize=10.5, linewidth=2.5)
+plt.title('2D Points Joined with Dashed Line')
+plt.xlabel('X axis')
+plt.ylabel('Y axis')
+plt.xlim(min(xs)-4, max(xs)+4)
+plt.ylim(min(ys)-4, max(ys)+4)
+plt.grid(True)
+plt.savefig('r1.jpg', dpi=150)
+plt.show()
+
+SET 2 — Problem 1 (SQLite DB creation & operations)
+# set2_problem1_db.py
+import sqlite3
+
+conn = sqlite3.connect('DataAnalytics.db')
+c = conn.cursor()
+
+c.execute('''
+CREATE TABLE IF NOT EXISTS EMP (
+  Empid INTEGER PRIMARY KEY,
+  Empname TEXT NOT NULL,
+  Salary INTEGER NOT NULL,
+  Commission REAL,
+  Deptid INTEGER NOT NULL
+)
+''')
+
+records = [
+    (1, 'Amit', 5000, 200.0, 10),
+    (2, 'Rina', 6000, 150.0, 20),
+    (3, 'Suresh', 7000, 0.0, 10),
+    (4, 'Meera', 5500, 100.0, 30)
+]
+
+c.executemany('INSERT OR IGNORE INTO EMP VALUES(?,?,?,?,?)', records)
+conn.commit()
+
+for row in c.execute('SELECT * FROM EMP ORDER BY Empname'):
+    print(row)
+
+conn.close()
+
+SET 2 — Problem 2 (pie chart)
+# set2_problem2_pie.py
+import matplotlib.pyplot as plt
+
+data = [23, 34, 12, 5]
+labels = ['O', 'E', 'A', 'B']
+plt.figure()
+plt.pie(data, labels=labels, autopct='%.2f')
+plt.title('DBMS Grades Distribution')
+plt.show()
+
+SET 3 — KMeans with specified initial centroids (k=2), stop after 3 iterations
+# set3_kmeans_manual.py
+import numpy as np
+
+points = np.array([
+    [1.0,1.0],
+    [1.5,2.0],
+    [3.0,4.0],
+    [5.0,7.0],
+    [3.5,5.0],
+    [4.5,5.0],
+    [3.5,4.5]
+])
+
+# initial centroids: point1 and point4 (0-index)
+c1 = points[0].copy()
+c2 = points[3].copy()
+
+def assign(points, c1, c2):
+    clusters = []
+    for p in points:
+        d1 = np.linalg.norm(p - c1)
+        d2 = np.linalg.norm(p - c2)
+        clusters.append(0 if d1 <= d2 else 1)
+    return np.array(clusters)
+
+def recompute(points, clusters):
+    c1 = points[clusters==0].mean(axis=0) if np.any(clusters==0) else c1
+    c2 = points[clusters==1].mean(axis=0) if np.any(clusters==1) else c2
+    return c1, c2
+
+for i in range(1,4):  # up to 3 iterations
+    clusters = assign(points, c1, c2)
+    print(f"Iteration {i} assignments:", clusters)
+    c1_new, c2_new = recompute(points, clusters)
+    print("New centroids:", c1_new, c2_new)
+    c1, c2 = c1_new, c2_new
+
+SET 4 — Heart failure dataset operations
+
+Notes: download dataset CSV from UCI and save as heart_failure_clinical_records_dataset.csv.
+
+# set4_problem1.py
+import pandas as pd
+import numpy as np
+
+FILE = 'heart_failure_clinical_records_dataset.csv'
+df = pd.read_csv(FILE)
+
+# a) dataframe created
+# b) first 10
+print(df.head(10))
+# c) last 10
+print(df.tail(10))
+# d) show pandas display max rows
+import pandas as pd
+print("max_rows:", pd.get_option('display.max_rows'))
+# e) dtype of serum_creatinine
+print("serum_creatinine dtype:", df['serum_creatinine'].dtype)
+# f) features having null
+print("Columns with nulls:", df.columns[df.isnull().any()].tolist())
+# g) replace nulls with mean
+for c in df.columns[df.isnull().any()]:
+    df[c].fillna(df[c].mean(), inplace=True)
+# h) count records
+print("Total records:", len(df))
+# i) median of platelets and display that record(s)
+med = df['platelets'].median()
+print("Platelets median:", med)
+print(df[df['platelets'] == med])
+# j) records where creatinine > 4000
+if 'creatinine' in df.columns:
+    print(df[df['creatinine'] > 4000])
+elif 'serum_creatinine' in df.columns:
+    print(df[df['serum_creatinine'] > 4000])  # likely none; still code
+
+SET 4 — Problem 2 (same plot as before)
+
+Use the plotting snippet from SET1 Problem2 (identical).
+
+SET 5 — Problem 1 (Customer DB & aggregations)
+# set5_problem1_db.py
+import sqlite3
+
+conn = sqlite3.connect('DataAnalytics.db')
+c = conn.cursor()
+c.execute('''
+CREATE TABLE IF NOT EXISTS Customer (
+  Cid INTEGER PRIMARY KEY,
+  Cname TEXT NOT NULL,
+  Earnings INTEGER NOT NULL,
+  Deptid INTEGER NOT NULL
+)
+''')
+records = [
+    (1, 'Asha', 3500, 10),
+    (2, 'Rahul', 4200, 20),
+    (3, 'Neha', 3800, 10)
+]
+c.executemany('INSERT OR IGNORE INTO Customer VALUES(?,?,?,?)', records)
+conn.commit()
+
+# average earnings per dept and count
+for row in c.execute('SELECT Deptid, AVG(Earnings) as avg_earn, COUNT(*) as cnt FROM Customer GROUP BY Deptid'):
+    print(row)
+conn.close()
+
+SET 5 — Problem 2 (Histogram)
+# set5_problem2_hist.py
+import matplotlib.pyplot as plt
+data = [4,5,5,7,6,8,8,9,4,4,4,4,5,5,7,7,8,8,8]
+plt.figure()
+plt.hist(data, bins=range(min(data), max(data)+6, 5))  # width 5; adapt to requirements
+plt.title("Plotting Histogram")
+plt.ylabel("Frequency")
+plt.xlim(min(data)-0, max(data)+4)
+plt.savefig('histogram.png')
+plt.show()
+
+SET 6 — Lung Cancer dataset ML pipeline (same pattern as SET1)
+
+Notes: Download Lung Cancer dataset CSV, update path lung-cancer.data.csv. Use same pipeline as SET1.
+
+# set6_problem1.py
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler, MinMaxScaler
+from sklearn.naive_bayes import GaussianNB
+from sklearn.metrics import confusion_matrix, accuracy_score
+
+FILE = 'lung-cancer.csv'
+df = pd.read_csv(FILE)
+print("Rows:", df.shape[0], "Columns:", df.shape[1])
+print(df.columns)
+
+# drop unnecessary attributes if any - user customize
+drop_cols = [c for c in ['id','patient_id','unnamed'] if c in df.columns]
+df = df.drop(columns=drop_cols, errors='ignore')
+
+# replace nulls with mean
+for c in df.columns:
+    if df[c].isnull().any():
+        df[c].fillna(df[c].mean(), inplace=True)
+
+X = df.iloc[:, :-1].apply(pd.to_numeric, errors='coerce').fillna(0)
+y = df.iloc[:, -1]
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
+
+# Try DecisionTree, KNN, Naive Bayes where applicable
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.neighbors import KNeighborsClassifier
+
+models = {
+    'DecisionTree': DecisionTreeClassifier(random_state=42),
+    'KNN': KNeighborsClassifier(n_neighbors=3),
+    'NaiveBayes': GaussianNB()
+}
+for name, m in models.items():
+    try:
+        m.fit(X_train, y_train)
+        ypred = m.predict(X_test)
+        print(f"\n{name}")
+        print("Confusion:\n", confusion_matrix(y_test, ypred))
+        print("Accuracy:", accuracy_score(y_test, ypred))
+    except Exception as e:
+        print(name, "failed:", e)
+
+SET 6 — Problem 2 (plot multiple power functions)
+# set6_problem2_powers.py
+import numpy as np
+import matplotlib.pyplot as plt
+
+x = np.linspace(-2, 2, 201)
+plt.figure(figsize=(10,8))
+for p in range(1,7):
+    plt.plot(x, x**p, label=f'x^{p}')
+plt.title('Power functions')
+plt.legend()
+plt.grid(True)
+plt.show()
+
+SET 7 — Credit Approval dataset pipeline (same approach)
+
+Notes: download dataset credit-approval.data.csv. Provide code same as SET1/6.
+
+# set7_credit_pipeline.py
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler, MinMaxScaler
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.metrics import confusion_matrix, accuracy_score
+
+FILE = 'credit-approval.data.csv'
+df = pd.read_csv(FILE, header=None)  # update header if available
+print("Rows:", df.shape[0])
+print("Columns:", df.columns.tolist())
+
+# drop unwanted columns if any (customize)
+# df = df.drop(columns=[...])
+
+# handle missing values: replace '?' or NaN with mean for numeric
+df = df.replace('?', pd.NA)
+for c in df.columns:
+    if pd.api.types.is_numeric_dtype(df[c]) or df[c].dropna().apply(lambda v: str(v).replace('.','',1).isdigit()).all():
+        df[c] = pd.to_numeric(df[c], errors='coerce')
+        if df[c].isnull().any():
+            df[c].fillna(df[c].mean(), inplace=True)
+    else:
+        df[c] = df[c].fillna(df[c].mode().iloc[0])
+
+X = df.iloc[:, :-1].apply(pd.to_numeric, errors='coerce').fillna(0)
+y = df.iloc[:, -1]
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
+clf = DecisionTreeClassifier()
+clf.fit(X_train, y_train)
+yp = clf.predict(X_test)
+print("Confusion:", confusion_matrix(y_test, yp))
+print("Accuracy:", accuracy_score(y_test, yp))
+
+SET 7 — Problem 2 (pie chart)
+
+Use the pie chart code from SET2 Problem2.
+
+SET 8 — Store and retrieve large digital objects (BLOB) in SQLite
+# set8_blob_store.py
+import sqlite3
+
+conn = sqlite3.connect('employees.db')
+c = conn.cursor()
+c.execute('''
+CREATE TABLE IF NOT EXISTS Employee (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  photo BLOB,
+  resume BLOB
+)
+''')
+conn.commit()
+
+def to_binary(path):
+    with open(path, 'rb') as f:
+        return f.read()
+
+def insert_employee(empid, name, photo_path, resume_path):
+    photo = to_binary(photo_path)
+    resume = to_binary(resume_path)
+    c.execute('INSERT OR REPLACE INTO Employee (id,name,photo,resume) VALUES (?,?,?,?)',
+              (empid, name, photo, resume))
+    conn.commit()
+
+def retrieve_and_save(empid):
+    r = c.execute('SELECT id,name,photo,resume FROM Employee WHERE id=?', (empid,)).fetchone()
+    if r:
+        eid, name, photo, resume = r
+        with open(f'{eid}_photo.bin', 'wb') as f:
+            f.write(photo)
+        with open(f'{eid}_resume.bin', 'wb') as f:
+            f.write(resume)
+        print('Saved files for', name)
+    else:
+        print('Not found')
+
+# Example usage: insert_employee(1,'Asha','asha.jpg','asha_resume.pdf')
+# retrieve_and_save(1)
+
+SET 9 — Dictionary -> CSV -> z-score calculation
+# set9_problem1.py
+import csv
+import statistics
+import math
+
+data = {
+    'C1': (300,5),
+    'C2': (210,13),
+    'C3': (230,14),
+    'C4': (260,3),
+    'C5': (270,2)
+}
+
+# create CSV
+with open('coords.csv','w', newline='') as f:
+    w = csv.writer(f)
+    w.writerow(['Coordinate','Count','Mismatch'])
+    for k,(count,mismatch) in data.items():
+        w.writerow([k,count,mismatch])
+
+# read counts and compute z-scores
+counts = [v[0] for v in data.values()]
+mean = statistics.mean(counts)
+stdev = statistics.pstdev(counts)  # population stdev or use statistics.stdev for sample
+z_scores = {k: (v[0]-mean)/stdev for k,v in data.items()}
+print("Mean:", mean, "Stddev:", stdev)
+print("Z-scores:", z_scores)
+
+SET 9 — Problem 2 (n random numbers file)
+# set9_problem2_file.py
+import random
+
+n = 10
+nums = [random.randint(60,90) for _ in range(n)]
+with open('random_nums.txt','w') as f:
+    f.write('\n'.join(map(str, nums)))
+
+with open('random_nums.txt') as f:
+    contents = f.read()
+print("File contents:\n", contents)
+print("Max:", max(nums), "Min:", min(nums))
+
+SET 10 — Pandas and Iris dataset
+# set10_iris.py
+import pandas as pd
+from sklearn import datasets
+
+iris = datasets.load_iris()
+df = pd.DataFrame(iris.data, columns=iris.feature_names)
+df['class'] = iris.target
+print("size:", df.size, "shape:", df.shape, "ndim:", df.ndim)
+print("Features:", iris.feature_names)
+print("Class levels:", set(df['class']))
+
+# replace 0,1,2 with names
+mapping = {0:'Setosa',1:'Versicolor',2:'Virginica'}
+df['Species'] = df['class'].map(mapping)
+
+# group by Species
+grp = df.groupby('Species')
+print("Mean sepal length & width per species:")
+print(grp[['sepal length (cm)','sepal width (cm)']].mean())
+print("Max and std of each feature:")
+print(df.describe().loc[['max','std']])
+
+SET 10 — Problem 2 plotting (use earlier plot snippet)
+SET 11 — Problem 1 EMP DB with salary > 5000 constraint & aggregation
+# set11_problem1_db.py
+import sqlite3
+conn = sqlite3.connect('DataAnalytics.db')
+c = conn.cursor()
+c.execute('''
+CREATE TABLE IF NOT EXISTS EMP (
+  Empid INTEGER PRIMARY KEY,
+  Empname TEXT NOT NULL,
+  Salary INTEGER NOT NULL,
+  Commission REAL,
+  Deptid INTEGER NOT NULL
+)
+''')
+records = [
+    (1,'Raj',6000,200,10),
+    (2,'Pooja',8000,300,20),
+    (3,'Karan',7000,100,10)
+]
+c.executemany('INSERT OR IGNORE INTO EMP VALUES(?,?,?,?,?)', records)
+conn.commit()
+for row in c.execute('SELECT Deptid, AVG(Salary), COUNT(*) FROM EMP GROUP BY Deptid'):
+    print(row)
+conn.close()
+
+SET 11 — Problem 2 multiline plot (months sales)
+# set11_problem2_multiline.py
+import matplotlib.pyplot as plt
+
+months = list(range(1,13))
+faceCreamSalesData = [23,45,56,45,23,44,55,66,44,22,33,45]  # sample
+faceWashSalesData = [12,34,45,23,12,33,44,55,33,11,22,34]
+# ... add other product lists similarly
+
+plt.figure()
+plt.plot(months, faceCreamSalesData, label='faceCream')
+plt.plot(months, faceWashSalesData, label='faceWash')
+plt.legend(loc='upper left')
+plt.xticks(months)
+plt.show()
+
+SET 12 — KMeans clustering on water samples, elbow method
+# set12_kmeans_elbow.py
+import pandas as pd
+from sklearn.cluster import KMeans
+import matplotlib.pyplot as plt
+
+# Assumes water sample CSV present: 'water_samples.csv'
+# Choose any two features, e.g., 'Feature1','Feature2'
+df = pd.read_csv('water_samples.csv')
+X = df[['Feature1','Feature2']].dropna().values
+
+# elbow
+inertia = []
+K = range(1,7)
+for k in K:
+    km = KMeans(n_clusters=k, random_state=42)
+    km.fit(X)
+    inertia.append(km.inertia_)
+
+plt.figure()
+plt.plot(K, inertia, 'o-')
+plt.xlabel('k')
+plt.ylabel('Inertia')
+plt.title('Elbow Method')
+plt.show()
+
+# cluster with k=2 and plot
+km2 = KMeans(n_clusters=2, random_state=42).fit(X)
+labels = km2.labels_
+plt.figure()
+plt.scatter(X[:,0], X[:,1], c=labels)
+plt.title('K=2 Clusters')
+plt.show()
